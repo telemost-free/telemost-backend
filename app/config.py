@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     )
 
     database_url: str = "postgresql+asyncpg://telemost:telemost@localhost:5432/telemost"
-    cors_origins: str = "http://localhost:5173"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     @property
     def cors_allowed_origins(self) -> list[str]:
