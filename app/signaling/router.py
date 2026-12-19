@@ -5,9 +5,13 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 
+# Яндекс OAuth-приложение: поле "Redirect URI" — https://<ваш-домен>/api/auth/yandex/callback
+# (для локальной отладки добавьте второй Redirect URI: http://localhost:8000/api/auth/yandex/callback)
+# Поле "Suggest Hostname" — домен, где будет размещена кнопка/виджет входа, например telemost.example.ru
+from app.auth import get_current_user_optional
 from app.config import get_settings
 from app.db import SessionLocal, get_session
-from app.models import Participant, Room, utcnow
+from app.models import Participant, Room, User, utcnow
 from app.schemas import (
     IceServersOut,
     PasswordCheck,
@@ -37,11 +41,13 @@ def _room_out(room: Room) -> RoomOut:
 async def create_room(
     payload: RoomCreate,
     session: AsyncSession = Depends(get_session),
+    current_user: User | None = Depends(get_current_user_optional),
 ) -> RoomOut:
     room = Room(
         id=secrets.token_urlsafe(24),
         password_hash=hash_password(payload.password) if payload.password else None,
         max_participants=payload.max_participants,
+        owner_id=current_user.id if current_user is not None else None,
     )
     session.add(room)
     await session.commit()

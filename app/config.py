@@ -21,6 +21,16 @@ class Settings(BaseSettings):
     turn_secret: str = ""
     turn_ttl_seconds: int = 3600
 
+    yandex_client_id: str = ""
+    yandex_client_secret: str = ""
+    yandex_redirect_uri: str = "https://botvgtuguide.ru/api/auth/yandex/callback"
+    frontend_url: str = "https://botvgtuguide.ru"
+    session_ttl_days: int = 30
+
+    @property
+    def cookie_secure(self) -> bool:
+        return self.yandex_redirect_uri.startswith("https://")
+
     @property
     def cors_allowed_origins(self) -> list[str]:
         return _split_csv(self.cors_origins)

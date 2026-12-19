@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -19,6 +20,18 @@ async def init_db() -> None:
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # create_all не добавляет колонки в уже существующую таблицу rooms
+        await conn.execute(
+            text(
+                "ALTER TABLE rooms ADD COLUMN IF NOT EXISTS owner_id INTEGER "
+                "REFERENCES users(id) ON DELETE SET NULL"
+            )
+        )
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_rooms_owner_id ON rooms (owner_id)"
+            )
+        )
 
 
 async def close_db() -> None:
