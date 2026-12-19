@@ -15,13 +15,55 @@ def new_participant_id() -> str:
     return str(uuid.uuid4())
 
 
+# Яндекс OAuth (oauth.yandex.ru), приложение типа «Веб-сервисы»:
+#   Redirect URI     — https://<домен>/api/auth/yandex/callback
+#                      (локально: http://localhost:5173/api/auth/yandex/callback не подойдёт —
+#                       нужен http://localhost:8000/api/auth/yandex/callback)
+#   Suggest Hostname — домен, где будет кнопка/виджет входа, без схемы и пути:
+#                      botvgtuguide.ru (локально: localhost)
+# Регистрировать нужно ровно тот redirect_uri, который уходит в /authorize
+# (переменная YANDEX_REDIRECT_URI), иначе Яндекс отклонит запрос.
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    yandex_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    display_name: Mapped[str] = mapped_column(String(255), nullable=False, default="Пользователь")
+    avatar_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    sessions: Mapped[list["AuthSession"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    rooms: Mapped[list["Room"]] = relationship(back_populates="owner")
+
+
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+
+    token: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    user: Mapped[User] = relationship(back_populates="sessions")
+
+
 class Room(Base):
     __tablename__ = "rooms"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     max_participants: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    owner: Mapped[User | None] = relationship(back_populates="rooms")
 
     participants: Mapped[list["Participant"]] = relationship(
         back_populates="room", cascade="all, delete-orphan"

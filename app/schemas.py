@@ -31,3 +31,29 @@ class IceServerOut(BaseModel):
 
 class IceServersOut(BaseModel):
     ice_servers: list[IceServerOut]
+
+
+class UserOut(BaseModel):
+    id: int
+    display_name: str
+    email: str | None = None
+    avatar_url: str | None = None
+
+
+class CallParticipantOut(BaseModel):
+    display_name: str
+    joined_at: datetime
+    left_at: datetime | None = None
+
+
+class CallHistoryItem(BaseModel):
+    room_id: str
+    created_at: datetime
+    has_password: bool
+    status: str
+    duration_seconds: int
+    participants: list[CallParticipantOut]
+
+
+class CallHistoryOut(BaseModel):
+    calls: list[CallHistoryItem]

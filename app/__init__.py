@@ -44,8 +44,10 @@ def create_app() -> FastAPI:
     )
 
     # Подключение роутеров
+    from app.auth import router as auth_router
     from app.signaling.router import router as signaling_router
 
+    app.include_router(auth_router)
     app.include_router(signaling_router)
 
     @app.get("/health", tags=["health"])
