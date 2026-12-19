@@ -5,11 +5,19 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db import SessionLocal, get_session
 from app.models import Participant, Room, utcnow
-from app.schemas import PasswordCheck, PasswordCheckResult, RoomCreate, RoomOut
+from app.schemas import (
+    IceServersOut,
+    PasswordCheck,
+    PasswordCheckResult,
+    RoomCreate,
+    RoomOut,
+)
 from app.security import hash_password, verify_password
 from app.signaling.manager import Connection, RoomFullError, manager
+from app.turn import build_ice_servers
 
 router = APIRouter()
 
@@ -50,6 +58,11 @@ async def get_room(
     if room is None:
         raise HTTPException(status_code=404, detail="Комната не найдена")
     return _room_out(room)
+
+
+@router.get("/api/ice-servers", response_model=IceServersOut, tags=["rtc"])
+async def get_ice_servers() -> IceServersOut:
+    return IceServersOut(ice_servers=build_ice_servers(get_settings()))
 
 
 @router.post(

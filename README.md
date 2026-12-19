@@ -25,6 +25,7 @@ app/
   models.py            Room, Participant, ChatMessage
   schemas.py           Pydantic-схемы REST
   security.py          хеширование и проверка пароля комнаты (PBKDF2-SHA256)
+  turn.py              ICE-серверы и временные учётки coturn (HMAC-SHA1)
   signaling/
     manager.py         ConnectionManager: подключения по комнатам, лимит участников
     router.py          REST комнат и WebSocket-сигналинг
@@ -73,6 +74,10 @@ docker run --network host --env-file .env telemost-backend
 |---|---|---|
 | `DATABASE_URL` | `postgresql+asyncpg://telemost:telemost@localhost:5432/telemost` | подключение к PostgreSQL |
 | `CORS_ORIGINS` | `http://localhost:5173` | разрешённые origins через запятую |
+| `STUN_URLS` | `stun:stun.l.google.com:19302` | STUN-серверы через запятую для ICE |
+| `TURN_URLS` | `turn:45.92.140.108:3478,turns:45.92.140.108:5349` | TURN-серверы через запятую для ICE |
+| `TURN_SECRET` | пусто | `static-auth-secret` coturn; пока не задан, `GET /api/ice-servers` возвращает только STUN-серверы |
+| `TURN_TTL_SECONDS` | `3600` | время жизни временной TURN-учётки |
 
 ## REST API
 
@@ -82,6 +87,9 @@ docker run --network host --env-file .env telemost-backend
 - `GET /api/rooms/{room_id}` — информация о комнате. `404` — «Комната не найдена».
 - `POST /api/rooms/{room_id}/password-check` — проверить пароль.
   Тело: `{"password": "..."}`. Ответ: `{"valid": true|false}`. `404` — «Комната не найдена».
+- `GET /api/ice-servers` — ICE-серверы для `RTCPeerConnection`.
+  Ответ: `{"ice_servers": [{"urls": ["stun:..."], "username": null, "credential": null}, {"urls": ["turn:...", "turns:..."], "username": "<expiry>:<id>", "credential": "<base64(HMAC-SHA1(secret, username))>"}]}`.
+  Учётки временные (`TURN_TTL_SECONDS`), считаются из `TURN_SECRET` по схеме coturn `use-auth-secret`; сам секрет в ответ не попадает. Если `TURN_SECRET` пуст, возвращаются только STUN-серверы.
 
 Ошибки возвращаются в стандартном формате FastAPI: `{"detail": "текст на русском"}`.
 
@@ -147,4 +155,4 @@ docker run --network host --env-file .env telemost-backend
 
 ## Что ещё не реализовано в этом срезе
 
-OAuth-аутентификация и личный кабинет, аудиозапись и загрузка в MinIO, расшифровка Whisper на MWS и конспект, rate limiting, удаление записей через 7 дней, coturn/TURN, CI/CD, описание OpenAPI (генерируется FastAPI автоматически на `/openapi.json`).
+OAuth-аутентификация и личный кабинет, аудиозапись и загрузка в MinIO, расшифровка Whisper на MWS и конспект, rate limiting, удаление записей через 7 дней, CI/CD, описание OpenAPI (генерируется FastAPI автоматически на `/openapi.json`).
