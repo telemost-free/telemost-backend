@@ -21,3 +21,13 @@ class PasswordCheck(BaseModel):
 
 class PasswordCheckResult(BaseModel):
     valid: bool
+
+
+class IceServerOut(BaseModel):
+    urls: list[str]
+    username: str | None = None
+    credential: str | None = None
+
+
+class IceServersOut(BaseModel):
+    ice_servers: list[IceServerOut]
