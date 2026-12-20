@@ -32,6 +32,27 @@ async def init_db() -> None:
                 "CREATE INDEX IF NOT EXISTS ix_rooms_owner_id ON rooms (owner_id)"
             )
         )
+        await conn.execute(
+            text("ALTER TABLE recordings ADD COLUMN IF NOT EXISTS transcript JSONB")
+        )
+        await conn.execute(
+            text("ALTER TABLE recordings ADD COLUMN IF NOT EXISTS summary TEXT")
+        )
+        await conn.execute(
+            text(
+                "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS summary_status "
+                "VARCHAR(32) NOT NULL DEFAULT 'none'"
+            )
+        )
+        await conn.execute(
+            text("ALTER TABLE recordings ADD COLUMN IF NOT EXISTS summary_error TEXT")
+        )
+        await conn.execute(
+            text(
+                "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS summary_updated_at "
+                "TIMESTAMPTZ"
+            )
+        )
 
 
 async def close_db() -> None:

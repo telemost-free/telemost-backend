@@ -42,6 +42,23 @@ class Settings(BaseSettings):
     s3_presign_get_ttl_seconds: int = 300
     recordings_retention_days: int = 7
 
+    # Автоконспектирование: Whisper и LLM в облаке MWS (OpenAI-совместимый API).
+    # Ключи и адрес храним только в .env, не в репозитории.
+    mws_api_key: str = ""
+    mws_base_url: str = ""
+    mws_whisper_model: str = ""
+    mws_llm_model: str = ""
+    mws_timeout_seconds: int = 300
+
+    @property
+    def summary_configured(self) -> bool:
+        return bool(
+            self.mws_api_key
+            and self.mws_base_url
+            and self.mws_whisper_model
+            and self.mws_llm_model
+        )
+
     @property
     def s3_configured(self) -> bool:
         return bool(
