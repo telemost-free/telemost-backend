@@ -53,6 +53,11 @@ class TranscriptOut(BaseModel):
     segments: list[TranscriptSegmentOut] = []
 
 
+class RecordingCreate(BaseModel):
+    room_id: str = Field(min_length=1, max_length=64)
+    content_type: str | None = Field(default=None, max_length=128)
+
+
 class RecordingOut(BaseModel):
     id: str
     room_id: str
