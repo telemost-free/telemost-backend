@@ -36,6 +36,11 @@ def _recording_out(recording: Recording) -> RecordingOut:
         size_bytes=recording.size_bytes,
         created_at=recording.created_at,
         uploaded_at=recording.uploaded_at,
+        summary_status=recording.summary_status,
+        summary=recording.summary,
+        summary_error=recording.summary_error,
+        summary_updated_at=recording.summary_updated_at,
+        transcript=recording.transcript,
     )
 
 

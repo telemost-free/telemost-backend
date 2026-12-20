@@ -73,28 +73,20 @@ def _now_str() -> str:
     return _now().isoformat()
 
 
-def _set_status_sync(recording_id: str, status: str, error: str | None = None) -> bool:
-    db = SessionLocal()
-    try:
-        recording = db.get(Recording, recording_id)
+async def _set_status(recording_id: str, status: str, error: str | None = None) -> None:
+    async with SessionLocal() as db:
+        recording = await db.get(Recording, recording_id)
         if recording is None:
-            return False
+            return
         recording.summary_status = status
         recording.summary_error = error
         recording.summary_updated_at = _now()
-        db.commit()
-        return True
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
+        await db.commit()
 
 
-def _save_result_sync(recording_id: str, transcript: dict[str, Any], summary: str) -> bool:
-    db = SessionLocal()
-    try:
-        recording = db.get(Recording, recording_id)
+async def _save_result(recording_id: str, transcript: dict[str, Any], summary: str) -> bool:
+    async with SessionLocal() as db:
+        recording = await db.get(Recording, recording_id)
         if recording is None:
             return False
         recording.transcript = transcript
@@ -102,34 +94,16 @@ def _save_result_sync(recording_id: str, transcript: dict[str, Any], summary: st
         recording.summary_status = STATUS_DONE
         recording.summary_error = None
         recording.summary_updated_at = _now()
-        db.commit()
+        await db.commit()
         return True
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
 
 
-def _load_recording_sync(recording_id: str) -> dict[str, Any] | None:
-    db = SessionLocal()
-    try:
-        recording = db.get(Recording, recording_id)
+async def _load_recording(recording_id: str) -> dict[str, Any] | None:
+    async with SessionLocal() as db:
+        recording = await db.get(Recording, recording_id)
         if recording is None:
             return None
-        object_key = None
-        for attr in ("object_key", "audio_object_key", "s3_key", "storage_key", "file_key"):
-            value = getattr(recording, attr, None)
-            if value:
-                object_key = value
-                break
-        return {"id": recording.id, "object_key": object_key}
-    finally:
-        db.close()
-
-
-async def _set_status(recording_id: str, status: str, error: str | None = None) -> None:
-    await asyncio.to_thread(_set_status_sync, recording_id, status, error)
+        return {"id": recording.id, "object_key": recording.object_key}
 
 
 async def _download_audio_bytes(object_key: str) -> bytes:
@@ -342,7 +316,7 @@ async def process_recording(recording_id: str) -> None:
         )
         return
 
-    info = await asyncio.to_thread(_load_recording_sync, recording_id)
+    info = await _load_recording(recording_id)
     if info is None:
         logger.warning("Запись %s не найдена, конспектирование пропущено", recording_id)
         return
@@ -372,7 +346,7 @@ async def process_recording(recording_id: str) -> None:
 
         summary = await _build_summary(transcript)
 
-        saved = await asyncio.to_thread(_save_result_sync, recording_id, transcript, summary)
+        saved = await _save_result(recording_id, transcript, summary)
         if not saved:
             logger.warning("Запись %s исчезла до сохранения конспекта", recording_id)
     except Exception as exc:

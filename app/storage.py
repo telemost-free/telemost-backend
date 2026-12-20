@@ -102,6 +102,19 @@ async def head_object(object_key: str) -> dict[str, Any] | None:
         raise _to_storage_error(exc) from exc
 
 
+async def get_object_bytes(object_key: str) -> bytes:
+    client = get_s3_client()
+
+    def _fetch() -> bytes:
+        response = client.get_object(Bucket=_require_bucket(), Key=object_key)
+        return response["Body"].read()
+
+    try:
+        return await asyncio.to_thread(_fetch)
+    except (ClientError, BotoCoreError) as exc:
+        raise _to_storage_error(exc) from exc
+
+
 async def put_bytes(
     object_key: str, data: bytes, content_type: str | None = None
 ) -> None:
