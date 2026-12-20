@@ -40,28 +40,17 @@ class UserOut(BaseModel):
     avatar_url: str | None = None
 
 
-class CallParticipantOut(BaseModel):
-    display_name: str
-    joined_at: datetime
-    left_at: datetime | None = None
+class TranscriptSegmentOut(BaseModel):
+    start: float
+    end: float
+    text: str
 
 
-class CallHistoryItem(BaseModel):
-    room_id: str
-    created_at: datetime
-    has_password: bool
-    status: str
-    duration_seconds: int
-    participants: list[CallParticipantOut]
-
-
-class CallHistoryOut(BaseModel):
-    calls: list[CallHistoryItem]
-
-
-class RecordingCreate(BaseModel):
-    room_id: str = Field(min_length=1, max_length=64)
-    content_type: str | None = Field(default=None, max_length=128)
+class TranscriptOut(BaseModel):
+    language: str | None = None
+    duration: float | None = None
+    text: str = ""
+    segments: list[TranscriptSegmentOut] = []
 
 
 class RecordingOut(BaseModel):
@@ -72,6 +61,11 @@ class RecordingOut(BaseModel):
     size_bytes: int
     created_at: datetime
     uploaded_at: datetime | None = None
+    summary_status: str = "none"
+    summary: str | None = None
+    summary_error: str | None = None
+    summary_updated_at: datetime | None = None
+    transcript: TranscriptOut | None = None
 
 
 class RecordingCreatedOut(RecordingOut):
@@ -86,3 +80,23 @@ class RecordingDownloadOut(BaseModel):
 
 class RecordingsOut(BaseModel):
     recordings: list[RecordingOut]
+
+
+class CallParticipantOut(BaseModel):
+    display_name: str
+    joined_at: datetime
+    left_at: datetime | None = None
+
+
+class CallHistoryItem(BaseModel):
+    room_id: str
+    created_at: datetime
+    has_password: bool
+    status: str
+    duration_seconds: int
+    participants: list[CallParticipantOut]
+    recordings: list[RecordingOut] = []
+
+
+class CallHistoryOut(BaseModel):
+    calls: list[CallHistoryItem]

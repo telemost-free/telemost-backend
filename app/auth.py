@@ -11,8 +11,14 @@ from sqlalchemy.orm import selectinload
 
 from app.config import get_settings
 from app.db import get_session
-from app.models import AuthSession, Room, User, utcnow
-from app.schemas import CallHistoryItem, CallHistoryOut, CallParticipantOut, UserOut
+from app.models import AuthSession, Recording, Room, User, utcnow
+from app.schemas import (
+    CallHistoryItem,
+    CallHistoryOut,
+    CallParticipantOut,
+    RecordingOut,
+    UserOut,
+)
 
 router = APIRouter()
 
@@ -217,7 +223,10 @@ async def account_calls(
             await session.execute(
                 select(Room)
                 .where(Room.owner_id == user.id)
-                .options(selectinload(Room.participants))
+                .options(
+                    selectinload(Room.participants),
+                    selectinload(Room.recordings),
+                )
                 .order_by(Room.created_at.desc())
             )
         )
@@ -242,6 +251,12 @@ async def account_calls(
                 has_password=room.password_hash is not None,
                 status="active" if active else "finished",
                 duration_seconds=duration,
+                recordings=[
+                    RecordingOut.model_validate(recording, from_attributes=True)
+                    for recording in sorted(
+                        room.recordings, key=lambda r: r.created_at
+                    )
+                ],
                 participants=[
                     CallParticipantOut(
                         display_name=p.display_name,

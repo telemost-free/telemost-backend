@@ -1,6 +1,6 @@
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,6 +36,11 @@ def _recording_out(recording: Recording) -> RecordingOut:
         size_bytes=recording.size_bytes,
         created_at=recording.created_at,
         uploaded_at=recording.uploaded_at,
+        summary_status=recording.summary_status,
+        summary=recording.summary,
+        summary_error=recording.summary_error,
+        summary_updated_at=recording.summary_updated_at,
+        transcript=recording.transcript,
     )
 
 
@@ -116,6 +121,7 @@ async def list_recordings(
 @router.post("/{recording_id}/complete", response_model=RecordingOut)
 async def complete_recording(
     recording_id: str,
+    background_tasks: BackgroundTasks,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> RecordingOut:
@@ -133,8 +139,15 @@ async def complete_recording(
         recording.content_type = head.get("ContentType")
     recording.uploaded_at = utcnow()
     recording.status = "uploaded"
+    trigger_summary = getattr(recording, "summary_status", "none") == "none"
+    if trigger_summary:
+        recording.summary_status = "processing"
     await session.commit()
     await session.refresh(recording)
+    if trigger_summary:
+        from app.summary import process_recording
+
+        background_tasks.add_task(process_recording, recording.id)
     return _recording_out(recording)
 
 
