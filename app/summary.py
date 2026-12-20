@@ -39,7 +39,11 @@ MAX_TRANSCRIPT_CHARS = 30000
 SYSTEM_PROMPT = (
     "Ты — опытный секретарь совещаний. По расшифровке записи встречи составляешь "
     "краткий конспект на русском языке. Пиши по делу, без воды и выдумок: только то, "
-    "что действительно прозвучало в разговоре."
+    "что действительно прозвучало в разговоре. Расшифровка размечена таймкодами вида "
+    "[мм:сс] в начале каждой реплики. Для каждого важного момента, решения или "
+    "договорённости указывай таймкод в квадратных скобках, например [02:15], чтобы "
+    "можно было перейти к этому месту записи. Используй только таймкоды, которые "
+    "действительно есть в расшифровке, и не придумывай новые."
 )
 
 
@@ -237,9 +241,33 @@ async def _transcribe(wav_path: Path) -> dict[str, Any]:
     return transcript
 
 
+def _format_timestamp(seconds: float) -> str:
+    total = max(0, int(seconds))
+    return f"{total // 60:02d}:{total % 60:02d}"
+
+
+def _timestamped_text(transcript: dict[str, Any]) -> str:
+    segments = transcript.get("segments") or []
+    lines = []
+    for segment in segments:
+        if not isinstance(segment, dict):
+            continue
+        text = str(segment.get("text") or "").strip()
+        if not text:
+            continue
+        try:
+            start = float(segment.get("start") or 0.0)
+        except (TypeError, ValueError):
+            start = 0.0
+        lines.append(f"[{_format_timestamp(start)}] {text}")
+    if lines:
+        return "\n".join(lines)
+    return str(transcript.get("text") or "").strip()
+
+
 async def _build_summary(transcript: dict[str, Any]) -> str:
     url = f"{_base_url()}/chat/completions"
-    text = str(transcript.get("text") or "").strip()
+    text = _timestamped_text(transcript)
     if len(text) > MAX_TRANSCRIPT_CHARS:
         text = text[:MAX_TRANSCRIPT_CHARS] + "\n\n[Расшифровка сокращена из-за ограничения длины]"
 
