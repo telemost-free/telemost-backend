@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -37,6 +37,9 @@ class User(Base):
         back_populates="user", cascade="all, delete-orphan"
     )
     rooms: Mapped[list["Room"]] = relationship(back_populates="owner")
+    recordings: Mapped[list["Recording"]] = relationship(
+        back_populates="owner", cascade="all, delete-orphan"
+    )
 
 
 class AuthSession(Base):
@@ -71,6 +74,9 @@ class Room(Base):
     chat_messages: Mapped[list["ChatMessage"]] = relationship(
         back_populates="room", cascade="all, delete-orphan"
     )
+    recordings: Mapped[list["Recording"]] = relationship(
+        back_populates="room", cascade="all, delete-orphan"
+    )
 
 
 class Participant(Base):
@@ -101,3 +107,24 @@ class ChatMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     room: Mapped[Room] = relationship(back_populates="chat_messages")
+
+
+class Recording(Base):
+    __tablename__ = "recordings"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    room_id: Mapped[str] = mapped_column(
+        ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    owner_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    object_key: Mapped[str] = mapped_column(String(512), nullable=False, unique=True)
+    content_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    uploaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    room: Mapped[Room] = relationship(back_populates="recordings")
+    owner: Mapped[User | None] = relationship(back_populates="recordings")

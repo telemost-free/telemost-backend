@@ -57,3 +57,32 @@ class CallHistoryItem(BaseModel):
 
 class CallHistoryOut(BaseModel):
     calls: list[CallHistoryItem]
+
+
+class RecordingCreate(BaseModel):
+    room_id: str = Field(min_length=1, max_length=64)
+    content_type: str | None = Field(default=None, max_length=128)
+
+
+class RecordingOut(BaseModel):
+    id: str
+    room_id: str
+    status: str
+    content_type: str | None = None
+    size_bytes: int
+    created_at: datetime
+    uploaded_at: datetime | None = None
+
+
+class RecordingCreatedOut(RecordingOut):
+    upload_url: str
+    upload_expires_in_seconds: int
+
+
+class RecordingDownloadOut(BaseModel):
+    url: str
+    expires_in_seconds: int
+
+
+class RecordingsOut(BaseModel):
+    recordings: list[RecordingOut]

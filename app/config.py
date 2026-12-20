@@ -27,6 +27,30 @@ class Settings(BaseSettings):
     frontend_url: str = "https://botvgtuguide.ru"
     session_ttl_days: int = 30
 
+    # S3-совместимое хранилище для записей встреч.
+    # Что нужно для доступа: s3_endpoint (URL сервиса, например
+    # https://storage.yandexcloud.net), s3_region, s3_bucket, s3_access_key и
+    # s3_secret_key. Ключи храним только в .env, не в репозитории.
+    s3_endpoint: str = ""
+    s3_region: str = ""
+    s3_bucket: str = ""
+    s3_access_key: str = ""
+    s3_secret_key: str = ""
+    s3_addressing_style: str = "path"
+    s3_verify_tls: bool = True
+    s3_presign_put_ttl_seconds: int = 900
+    s3_presign_get_ttl_seconds: int = 300
+    recordings_retention_days: int = 7
+
+    @property
+    def s3_configured(self) -> bool:
+        return bool(
+            self.s3_endpoint
+            and self.s3_bucket
+            and self.s3_access_key
+            and self.s3_secret_key
+        )
+
     @property
     def cookie_secure(self) -> bool:
         return self.yandex_redirect_uri.startswith("https://")

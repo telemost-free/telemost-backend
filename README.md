@@ -6,8 +6,8 @@
 
 - Не более 2 участников в комнате (лимит задаётся параметром `max_participants` комнаты и проверяется на сервере).
 - Длительность встречи не ограничена.
-- Запись встречи — только аудио (в этом срезе ещё не реализовано).
-- Хранение записей — 7 дней (в этом срезе ещё не реализовано).
+- Запись встречи — только аудио (клиентская запись ещё не реализована; бэкенд принимает готовый файл в S3-совместимое хранилище).
+- Хранение записей — 7 дней (автоматическое удаление записей старше 7 дней ещё не реализовано).
 
 ## Стек
 
@@ -22,9 +22,12 @@ app/
   __init__.py          фабрика FastAPI-приложения (create_app)
   config.py            настройки из переменных окружения / .env
   db.py                движок SQLAlchemy, init_db, close_db, get_session
-  models.py            Room, Participant, ChatMessage
+  auth.py              OAuth-вход через Яндекс, сессии, история звонков
+  models.py            User, AuthSession, Room, Participant, ChatMessage, Recording
+  recordings.py        REST записей встреч и presigned URL (S3)
   schemas.py           Pydantic-схемы REST
   security.py          хеширование и проверка пароля комнаты (PBKDF2-SHA256)
+  storage.py           клиент S3-совместимого хранилища (boto3)
   turn.py              ICE-серверы и временные учётки coturn (HMAC-SHA1)
   signaling/
     manager.py         ConnectionManager: подключения по комнатам, лимит участников
@@ -78,10 +81,32 @@ docker run --network host --env-file .env telemost-backend
 | `TURN_URLS` | `turn:45.92.140.108:3478,turns:45.92.140.108:5349` | TURN-серверы через запятую для ICE |
 | `TURN_SECRET` | пусто | `static-auth-secret` coturn; пока не задан, `GET /api/ice-servers` возвращает только STUN-серверы |
 | `TURN_TTL_SECONDS` | `3600` | время жизни временной TURN-учётки |
+| `YANDEX_CLIENT_ID` | пусто | client id приложения в Yandex OAuth; пока не задан, вход через Яндекс недоступен (`503`) |
+| `YANDEX_CLIENT_SECRET` | пусто | client secret приложения в Yandex OAuth |
+| `YANDEX_REDIRECT_URI` | `https://botvgtuguide.ru/api/auth/yandex/callback` | redirect URI, зарегистрированный в Yandex OAuth (для локальной отладки — `http://localhost:8000/api/auth/yandex/callback`) |
+| `FRONTEND_URL` | `https://botvgtuguide.ru` | куда перенаправлять после успешного входа |
+| `SESSION_TTL_DAYS` | `30` | время жизни сессии в днях |
+| `S3_ENDPOINT` | пусто | адрес S3-совместимого хранилища, например облачный S3 MWS |
+| `S3_REGION` | пусто | регион бакета для подписи запросов |
+| `S3_BUCKET` | пусто | бакет для записей встреч |
+| `S3_ACCESS_KEY` | пусто | access key хранилища |
+| `S3_SECRET_KEY` | пусто | secret key хранилища |
+| `S3_ADDRESSING_STYLE` | `path` | стиль адресации бакета (`path` или `virtual`) |
+| `S3_VERIFY_TLS` | `true` | проверка TLS-сертификата хранилища |
+| `S3_PRESIGN_PUT_TTL_SECONDS` | `900` | время жизни presigned URL на загрузку записи (15 минут) |
+| `S3_PRESIGN_GET_TTL_SECONDS` | `300` | время жизни presigned URL на скачивание записи (5 минут) |
+| `RECORDINGS_RETENTION_DAYS` | `7` | срок хранения записей (автоудаление пока не реализовано) |
 
 ## REST API
 
-- `POST /api/rooms` — создать временную комнату.
+Аутентификация — сессионная cookie `telemost_session` (HttpOnly, SameSite=Lax), выдаётся после входа через Яндекс OAuth.
+
+- `GET /api/auth/yandex/login` — начать вход: редирект на страницу согласия Яндекса.
+- `GET /api/auth/yandex/callback` — обратный вызов OAuth. Проверяет `state`, создаёт сессию, ставит cookie и перенаправляет в личный кабинет фронтенда (`FRONTEND_URL/account`). `400` — некорректный `code`/`state`, `503` — OAuth не настроен.
+- `GET /api/auth/me` — текущий пользователь: `{"id", "display_name", "email", "avatar_url"}`. Без действующей сессии — `401`.
+- `POST /api/auth/logout` — завершить сессию и очистить cookie, `204`.
+- `GET /api/account/calls` — история звонков пользователя: `{"calls": [{"room_id", "created_at", "has_password", "status", "duration_seconds", "participants": [{"display_name", "joined_at", "left_at"}]}]}` (комнаты, созданные или посещённые пользователем). Требует сессию: анонимный запрос получает `401`.
+- `POST /api/rooms` — создать временную комнату. Можно анонимно; если есть действующая сессия, владелец комнаты сохраняется.
   Тело: `{"password": "строка или null", "max_participants": 2}` (оба поля опциональны; `max_participants` от 1 до 50, по умолчанию 2).
   Ответ `201`: `{"id": "<длинный случайный id>", "has_password": false, "max_participants": 2, "created_at": "..."}`.
 - `GET /api/rooms/{room_id}` — информация о комнате. `404` — «Комната не найдена».
@@ -90,6 +115,16 @@ docker run --network host --env-file .env telemost-backend
 - `GET /api/ice-servers` — ICE-серверы для `RTCPeerConnection`.
   Ответ: `{"ice_servers": [{"urls": ["stun:..."], "username": null, "credential": null}, {"urls": ["turn:...", "turns:..."], "username": "<expiry>:<id>", "credential": "<base64(HMAC-SHA1(secret, username))>"}]}`.
   Учётки временные (`TURN_TTL_SECONDS`), считаются из `TURN_SECRET` по схеме coturn `use-auth-secret`; сам секрет в ответ не попадает. Если `TURN_SECRET` пуст, возвращаются только STUN-серверы.
+
+Записи встреч (все маршруты требуют сессию; `401` без неё, `403` для чужих записей и комнат, `404` для несуществующих):
+
+- `POST /api/recordings` — создать запись. Тело: `{"room_id": "...", "content_type": "audio/webm"}`. Создавать запись может только организатор комнаты (`403` иначе).
+  Ответ `201`: `{"id", "room_id", "status": "pending", "content_type", "size_bytes", "created_at", "uploaded_at", "upload_url": "<presigned PUT>", "upload_expires_in_seconds": 900}`. Секреты S3 в тело ответа не попадают.
+- `POST /api/recordings/{recording_id}/complete` — подтвердить загрузку (без тела).
+  Ответ `200`: `{"id", "status": "uploaded", "size_bytes": ..., "uploaded_at": "..."}`; размер берётся из объекта в хранилище, `409` — объект ещё не загружен.
+- `GET /api/recordings?room_id=...` — список записей пользователя (фильтр по комнате опционален): `{"recordings": [{"id", "room_id", "status", "content_type", "size_bytes", "created_at", "uploaded_at"}]}`.
+- `GET /api/recordings/{recording_id}/download` — presigned URL на скачивание: `{"url": "<presigned GET>", "expires_in_seconds": 300}`; `409` — запись ещё не загружена.
+- `DELETE /api/recordings/{recording_id}` — удалить запись (объект в S3 и строку в БД), `204`.
 
 Ошибки возвращаются в стандартном формате FastAPI: `{"detail": "текст на русском"}`.
 
@@ -155,4 +190,4 @@ docker run --network host --env-file .env telemost-backend
 
 ## Что ещё не реализовано в этом срезе
 
-OAuth-аутентификация и личный кабинет, аудиозапись и загрузка в MinIO, расшифровка Whisper на MWS и конспект, rate limiting, удаление записей через 7 дней, CI/CD, описание OpenAPI (генерируется FastAPI автоматически на `/openapi.json`).
+Личный кабинет (интерфейс), расшифровка Whisper на MWS и конспект, rate limiting, автоматическое удаление записей через 7 дней, CI/CD, описание OpenAPI (генерируется FastAPI автоматически на `/openapi.json`).
